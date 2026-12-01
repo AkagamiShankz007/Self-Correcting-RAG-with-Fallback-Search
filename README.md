@@ -29,7 +29,7 @@ The index is stored in memory, so re-index the source after restarting the app. 
 
 ## Demo video
 
-[Watch the Document CRAG demo video](https://cdn.jsdelivr.net/gh/AkagamiShankz007/Self-Correcting-RAG-with-Fallback-Search@f936e08/Demo_video.mp4).
+https://github.com/user-attachments/assets/7151d5ba-e593-4e66-89d6-bde82228a6c1
 
 ## Try the sample questions
 
