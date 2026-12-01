@@ -1,10 +1,12 @@
-# Document CRAG
+# Self-Correcting RAG with Fallback Search
 
-A document question-answering app that checks whether retrieved passages can answer the whole question. It searches the web when local evidence is partial, outdated, or missing. Compare baseline RAG and CRAG on the same reference questions to measure answer accuracy.
+Document CRAG is a Streamlit app that answers questions from uploaded documents or a Hugging Face quiz dataset. It checks whether retrieved passages support the answer, retries retrieval with a rewritten query when needed, and searches the web when local evidence is insufficient. The app shows citations, the route taken, and whether web search was used.
 
-## Setup
+## Run locally
 
-Use Python 3.11 or 3.12 and install [Ollama](https://ollama.com/download). Open the Ollama app, or run `ollama serve` in a separate terminal if the server is stopped. From this folder run:
+Install Python 3.11 or 3.12 and [Ollama](https://ollama.com/download). Open the Ollama app to start its server. If you use Ollama from the terminal, run `ollama serve` in a separate terminal.
+
+Run these commands from the repository root in PowerShell.
 
 ```powershell
 ollama pull llama3.2
@@ -14,60 +16,55 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-On macOS or Linux replace `.\.venv\Scripts\python.exe` with `.venv/bin/python`. The optional environment variables are `OLLAMA_BASE_URL`, `OLLAMA_CHAT_MODEL`, and `OLLAMA_EMBED_MODEL`.
+Open [http://localhost:8501](http://localhost:8501). On macOS or Linux, use `.venv/bin/python` in the last two commands. You can override the defaults with `OLLAMA_BASE_URL`, `OLLAMA_CHAT_MODEL`, and `OLLAMA_EMBED_MODEL`.
 
-## 1st Iteration Promot
---------------
-"Engineer a CRAG pipeline, using Ollama, llama 3.2,
+## Choose a document source
 
-Divide each of these into a separate cell, in case any cell crashes due to any error, make sure to highlight the error with a custome error message
+| Source | Steps |
+| --- | --- |
+| **Upload documents** | Select text-based PDF, TXT, or Markdown files and click **Index documents**. Use [the sample documents](examples/sample-pack/documents) for a quick demo. |
+| **Hugging Face quiz dataset** | Select **Hugging Face quiz dataset**, choose a split and row, and click **Index documents**. The app fetches one row of [`fauzanrrizky/generate-quiz-dataset`](https://huggingface.co/datasets/fauzanrrizky/generate-quiz-dataset), indexes its source material, and loads its questions and answer key into **Evaluate**. |
 
-Use python to build the pipeline.
+The index is stored in memory, so re-index the source after restarting the app. Dataset downloads and web fallback require internet access.
 
-The pipeline, must be able to load in built text and documents from the same source folder
+## Try the sample questions
 
-Use Recursive chunking, with a size of 1000 overlap 150 and build a retriever with k=4 and all the chunks that were retrieved
+Index all three files in [`examples/sample-pack/documents`](examples/sample-pack/documents), then open **Ask**.
 
-Grader, using the same llama3.2 build a grader that is able to sit in between retrieval and generation, where the grader is able to tell if the chunks that it retrieved are relevant to the query or no. The output is binary, yes or no
+| Question | Expected behavior |
+| --- | --- |
+| When does the astronomy club meet? | Answers from the handbook. Fridays at 4:00 p.m., with web search off. |
+| Where is the meeting? | After the previous question, uses the same club context to find Room 204 of the Orion Building. |
+| Who first walked on the Moon? | Falls back to web evidence if the local documents lack the answer. |
 
-If the answer is no, then using the same LLM rewrite the question as similar to a websearch query and send it to duckduckgo, the results must be similar to the query. Attempt this method twice, if it fails the 3rd time flag the user with a custom error message and what went wrong
+## How corrective retrieval works
 
-Finally while you generate the answer , if the grader returns a yes, then generate output from the source file
-If the grader returns a no, then use the fallback websearch to return the output.
-Regardless while it answers make sure it answers only from the context it retains, either from the documents or the websearch..if no context is retained then respond with a "i couldn't find an answer to this question from the provided resources"
----------------------
+1. The app extracts text and splits it into passages of up to 1,000 characters with a 150-character overlap. Ollama embeds them with `nomic-embed-text`, and Chroma retrieves up to four passages by cosine similarity.
+2. The pipeline checks relevance, coverage, and freshness. It can cite explicit evidence directly or use `llama3.2` to generate an answer from the selected passages. If the initial passages are off-topic, it can rewrite the query and retry local retrieval.
+3. For general web fallback, the app uses DuckDuckGo and Wikipedia without an API key. Dedicated sources handle supported live lookups such as exchange rates. If the available evidence still cannot support an answer, the app says so.
 
-## Demo
+## Compare baseline RAG and CRAG
 
-1. Upload `examples/demo_document.txt` and click **Index documents**.
-2. Ask “When does the astronomy club meet?” to exercise local retrieval.
-3. Ask “Who first walked on the Moon?” to exercise web fallback.
-4. Open **Evaluate**, upload `examples/demo_questions.csv`, and run the comparison. Grade both answers against each reference to calculate accuracy and export the results.
-
-To try the three-file sample pack, select the files from `examples/sample-pack/documents/` and click **Index documents**. Asking "When does the astronomy club meet?" should cite `club_handbook.txt` and give Fridays at 4:00 p.m. in Room 204 of the Orion Building with web search off.
-
-Follow up with "Where is the meeting?" to get the room from the same local source. If several meetings are possible and there is no matching context, the app asks you to name the club or event.
-
-Use text-based PDFs, UTF-8 text, or Markdown. The index is in memory. Upload and index the documents again after restarting the app.
-
-## How it works
-
-- Ollama embeds uploaded passages with `nomic-embed-text`. Chroma retrieves up to four passages.
-- The same `llama3.2` model generates both baseline and CRAG answers. The baseline generates directly from the retrieved passages.
-- CRAG can cite a clear meeting schedule directly from a sentence or a handbook section. For other questions, it scores each passage and checks complete coverage and freshness. It retries local retrieval with a rewritten query once when initial results are off-topic.
-- Fallback searches DuckDuckGo and retrieves English Wikipedia article extracts to verify details omitted by short snippets. Both providers receive only the search query and return source links without an API key.
-- CRAG grades the web snippets, cites the passages it uses, and displays the search status. If search fails or evidence stays insufficient, it abstains. Keyless search depends on provider availability and snippets can omit needed details.
+1. Open **Evaluate**. For uploaded documents, select a UTF-8 CSV with `question` and `reference` columns, such as [`examples/sample-pack/questions.csv`](examples/sample-pack/questions.csv). The quiz dataset mode fills in its own questions and references.
+2. Click **Run comparison**. Baseline RAG generates directly from retrieved passages. CRAG also checks the evidence and can retry retrieval or search the web. Both use the same generation model.
+3. Grade each answer against the reference. The app calculates accuracy over questions graded for both systems. Download the CSV for answers, grades, response times, and routing details.
 
 ## Project layout
 
 | Path | Purpose |
 | --- | --- |
-| `app.py` | Upload, QA, and evaluation interface |
-| `crag/documents.py` | Text extraction and chunking |
-| `crag/backends.py` | Ollama, Chroma, and DuckDuckGo integration |
-| `crag/pipeline.py` | Baseline and corrective routing |
-| `crag/evaluation.py` | Reference CSV, paired runs, and export |
-| `examples/` | Demo upload and reference questions |
-| `tests/` | Automated routing and document tests |
+| `app.py` | Streamlit interface for indexing, questions, and evaluation |
+| `crag/documents.py` | Text extraction and passage splitting |
+| `crag/backends.py` | Ollama, Chroma, DuckDuckGo, and Wikipedia |
+| `crag/pipeline.py` | Baseline RAG, evidence checks, and corrective routing |
+| `crag/current_facts.py` | Live lookups for supported questions |
+| `crag/quiz_dataset.py` | Hugging Face quiz loading and parsing |
+| `crag/evaluation.py` | Paired comparisons and CSV export |
+| `examples/` | Sample documents and reference answers |
+| `tests/` | Automated tests |
 
-Run automated tests with `python -m unittest discover -s tests -v`. These use controlled model and search responses. The demo exercises the live integrations after setup.
+Run the tests from the repository root.
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
