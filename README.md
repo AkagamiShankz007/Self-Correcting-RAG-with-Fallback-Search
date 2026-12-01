@@ -27,6 +27,10 @@ Open [http://localhost:8501](http://localhost:8501). On macOS or Linux, use `.ve
 
 The index is stored in memory, so re-index the source after restarting the app. Dataset downloads and web fallback require internet access.
 
+## Demo video
+
+[Watch the Document CRAG demo video](Demo_video.mp4).
+
 ## Try the sample questions
 
 Index all three files in [`examples/sample-pack/documents`](examples/sample-pack/documents), then open **Ask**.
